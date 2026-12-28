@@ -22,7 +22,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
     	protected $version;
         protected $image_format = 'full';
         protected $api_uri = 'https://dropday.io/api/v1/';
-        protected $webhook_events = array('supplier_order.shipped');
+        protected $webhook_events = array('supplier_order.shipped', 'products.updated');
+        protected $productImport;
         
         public function __construct($pluginPath, $adapterName, $description = '', $version = null) {
             $this->id = str_replace('-pro', '', basename($pluginPath, '.php'));
@@ -41,6 +42,17 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
 
             $this->mainMenuId = 'options-general.php';
             $this->title = 'Dropday';
+            $this->productImport = new ProductImport($this);
+        }
+
+        public function getId()
+        {
+            return $this->id;
+        }
+
+        public function getSettings()
+        {
+            return is_array($this->settings) ? $this->settings : array();
         }
         
         private function test()
@@ -78,6 +90,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 add_action( 'admin_init', array($this, 'dropdaySettingsInit') );
                 add_action('admin_init', array($this, 'maybeInstallWebhook'));
                 add_filter('pre_update_option_' . $this->id, array($this, 'onSettingsSave'));
+                add_action('add_option_' . $this->id, array($this, 'onSettingsSaved'));
+                add_action('update_option_' . $this->id, array($this, 'onSettingsSaved'));
                 add_action('admin_post_dropday_install_webhook', array($this, 'onInstallWebhookRequest'));
             }
 
@@ -86,6 +100,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             add_action('init', array($this, 'onInit'), 5);
             add_action('rest_api_init', array($this, 'registerWebhookRoute'));
             add_action('plugins_loaded', array($this, 'enableFulfillments'));
+            $this->productImport->register();
             add_action('woocommerce_order_status_changed', array($this, 'onOrderStatusChanged'), 10, 3);
 	   }
 
@@ -186,6 +201,14 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                     'label_for'         => $this->id.'_sendOrderStatus',
                     'wporg_custom_data' => 'custom',
                 )
+            );
+
+            add_settings_field(
+                $this->id.'_importProducts',
+                __( 'Import products', 'dropday-for-woocommerce' ),
+                array($this, 'dropdayFieldImportProductsCb'),
+                $this->id,
+                $this->id.'_section_developers'
             );
 
             add_settings_field(
@@ -335,6 +358,16 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             printf(
                 '</select><p class="description">%s</p>',
                 esc_html__('Orders are sent to Dropday when they get this status. With "Any paid status", orders are sent as soon as they are paid.', 'dropday-for-woocommerce')
+            );
+        }
+
+        public function dropdayFieldImportProductsCb()
+        {
+            printf(
+                '<a href="%s" target="_blank">%s</a><p class="description">%s</p>',
+                esc_url('https://dropday.io/dashboard/shop-settings'),
+                esc_html__('Choose in Dropday what to create and update', 'dropday-for-woocommerce'),
+                esc_html__('Products are matched on SKU.', 'dropday-for-woocommerce')
             );
         }
 
@@ -569,6 +602,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                     if (!empty($this->settings['metaWhitelist'])) {
                         $whitelist = array_filter(array_map('trim', explode(',', $this->settings['metaWhitelist'])));
                     }
+                    // Attributes that came from Dropday go back with the order
+                    $imported_attributes = get_post_meta($product_id, ProductImport::META_ATTRIBUTES, true);
+                    if (is_array($imported_attributes)) {
+                        $whitelist = array_unique(array_merge($whitelist, $imported_attributes));
+                    }
                     
                     if (!empty($whitelist)) {
                         $custom_data = array();
@@ -738,11 +776,13 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
          * @param string     $method HTTP method.
          * @param string     $path   Path relative to the API URL, e.g. "webhooks".
          * @param array|null $data   JSON body.
+         * @param int        $timeout Seconds to wait for the response.
          * @return array|\WP_Error Decoded response body, or an error for non-2xx responses.
          */
-        protected function apiRequest($method, $path, $data = null)
+        public function apiRequest($method, $path, $data = null, $timeout = 5)
         {
             $args = array(
+                'timeout' => $timeout,
                 'method' => $method,
                 'headers' => $this->getApiHeaders(),
             );
@@ -778,7 +818,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             return new \WP_Error('dropday_api_error', implode(' ', $messages));
         }
 
-        protected function hasApiCredentials()
+        public function hasApiCredentials()
         {
             return !empty($this->settings['apiKey']) && !empty($this->settings['accountId']);
         }
@@ -812,7 +852,10 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
          */
         public function maybeInstallWebhook()
         {
-            if (wp_doing_ajax() || !$this->hasApiCredentials() || $this->getStoredWebhook()) {
+            $webhook = $this->getStoredWebhook();
+            // A webhook of an older version of the plugin misses the newer events
+            $is_current = $webhook && isset($webhook['events']) && $webhook['events'] === $this->webhook_events;
+            if (wp_doing_ajax() || !$this->hasApiCredentials() || $is_current) {
                 return;
             }
             // Failed attempts are retried after the error expires, when the settings are saved, or with the "Install webhook" button
@@ -834,6 +877,15 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             delete_transient($this->id . '_webhook_error');
             $this->installWebhook();
             return $value;
+        }
+
+        /**
+         * Imports the products with the new settings.
+         */
+        public function onSettingsSaved()
+        {
+            $this->loadSettings();
+            $this->productImport->restart();
         }
 
         /**
@@ -899,7 +951,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
 
                 if (!$recreate && $stored && (int) $stored['id'] === (int) $existing['id']) {
                     $response = $this->apiRequest('PATCH', 'webhooks/' . (int) $existing['id'], array('events' => $this->webhook_events));
-                    return is_wp_error($response) ? $response : $stored;
+                    return is_wp_error($response) ? $response : array_merge($stored, array('events' => $this->webhook_events));
                 }
 
                 // The secret is only returned on creation, so replace a webhook we don't know the secret of
@@ -927,12 +979,14 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 'secret' => (string) $response['data']['secret'],
                 'url' => $url,
                 'account_id' => (string) $this->settings['accountId'],
+                'events' => $this->webhook_events,
             );
         }
 
         public function onDeactivate()
         {
             $this->loadSettings();
+            $this->productImport->stop();
             $webhook = $this->getStoredWebhook();
             if ($webhook) {
                 $this->apiRequest('DELETE', 'webhooks/' . (int) $webhook['id']);
@@ -963,6 +1017,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             $payload = json_decode($body, true);
             if (!isset($payload['event'])) {
                 return new \WP_REST_Response(array('message' => 'Invalid payload.'), 400);
+            }
+
+            if ($payload['event'] === 'products.updated') {
+                $message = $this->productImport->start() ? 'Product import scheduled.' : 'Product import is off.';
+                return new \WP_REST_Response(array('message' => $message), 200);
             }
 
             if ($payload['event'] !== 'supplier_order.shipped') {

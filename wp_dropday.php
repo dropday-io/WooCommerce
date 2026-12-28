@@ -23,6 +23,7 @@
 namespace Dropday\WooCommerce\Order;
 
 defined('ABSPATH') || exit;
+require_once(__DIR__ . '/inc/ProductImport.php');
 require_once(__DIR__ . '/inc/Plugin.php');
 	
 (new Plugin(

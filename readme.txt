@@ -27,6 +27,7 @@ Dropday - Automatically synchronizes your WooCommerce orders to the Dropday plat
 * Product taxonomy terms (tags, categories, brands, attributes) sent as order line labels
 * Configurable order meta data whitelist, sent as custom order data (e.g. extra checkout fields)
 * Track and trace added to the order as WooCommerce fulfillments, one per shipment with the products in it, also when an order is split across suppliers
+* Import products from Dropday: create new products and keep stock, prices, names, descriptions or images up to date. You choose this in Dropday (off by default)
 * Live/Test mode toggle
 
 == Installation ==
@@ -47,6 +48,18 @@ Go to Settings → Dropday
 
 When you save the settings, the plugin adds a webhook to your Dropday account, so Dropday can send track and trace back to your store. You can see it under Webhooks in your Dropday settings. Use the 'Install webhook' button under 'Track and trace' to install it again, for example after rotating its secret in Dropday.
 
+= Importing products =
+
+Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
+
+* A new product is published in your store once it has a name and a selling price in Dropday. You set selling prices with product rules in Dropday.
+* Only values that changed in Dropday are written, so your own changes stay until Dropday has a new value for that field.
+* Prices in Dropday are without VAT. If your store enters prices with VAT, the plugin adds it.
+* A product the supplier removed from the feed gets a stock of 0, if you keep stock up to date.
+* A product that is no longer in Dropday, for example because you switched off its feed, becomes a draft. It is published again when it returns. This only happens to products the plugin added or keeps up to date.
+* The plugin never deletes products.
+* Custom attributes from Dropday are saved as product meta data and sent back with the order.
+
 == External Services ==
 
 This plugin connects to the Dropday API to synchronize your WooCommerce orders for dropship order automation.
@@ -66,9 +79,10 @@ When an order is sent to Dropday (see "When data is sent"), the following data i
 * Product information (name, SKU, quantity, price, image, brand, category)
 * Product purchase price (if available from cost-of-goods plugins)
 * Product taxonomy terms (tags, categories, brands, attributes) as order line labels
+* Custom product attributes that were imported from Dropday
 * Order meta fields chosen under "Order Meta Data Whitelist" (none by default)
 
-To receive track and trace, the plugin registers a webhook in your Dropday account with your store's webhook URL (https://your-store.com/wp-json/dropday/v1/webhook).
+To receive track and trace and product updates, the plugin registers a webhook in your Dropday account with your store's webhook URL (https://your-store.com/wp-json/dropday/v1/webhook).
 
 = When data is sent =
 
@@ -80,6 +94,8 @@ Order data is sent automatically when:
 The webhook is registered when the settings are saved, when you click 'Install webhook' (or on the first visit to the admin after updating the plugin), and removed when the plugin is deactivated.
 
 = What data is received =
+
+The plugin gets the products of your Dropday account when they change, and uses them if you turned this on in Dropday: SKU, EAN, name, description, images, prices, stock and custom attributes. Images are downloaded from the address in the supplier's feed.
 
 When a supplier ships its part of an order, Dropday sends the tracking code, the tracking link, the carrier and the products in that shipment to your store. The plugin adds these to the WooCommerce order as a fulfillment, which WooCommerce shows on the order and emails to the customer. When an order is split across suppliers, each shipment gets its own fulfillment.
 
