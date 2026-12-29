@@ -1020,7 +1020,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             }
 
             if ($payload['event'] === 'products.updated') {
-                $message = $this->productImport->start() ? 'Product import scheduled.' : 'Product import is off.';
+                $type = empty($payload['data']['full_sync']) ? ProductImport::CHANGES : ProductImport::START_OVER;
+                $message = $this->productImport->start($type) ? 'Product import scheduled.' : 'Product import is off.';
                 return new \WP_REST_Response(array('message' => $message), 200);
             }
 

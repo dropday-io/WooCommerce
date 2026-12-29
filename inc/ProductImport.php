@@ -36,6 +36,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         // After the products: new products matter more than their images.
         const IMAGES_PRIORITY = 20;
 
+        // Only what changed, all products, or all products as if it is the first import
+        const CHANGES = 'changes';
+        const ALL = 'full';
+        const START_OVER = 'start_over';
+
         const META_SYNCED = '_dropday_synced';
         const META_IMAGES = '_dropday_images';
         const META_ATTRIBUTES = '_dropday_attributes';
@@ -100,10 +105,10 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
          * Asks for an import in the background. One that is already running is finished first, and
          * then a new one gets what changed meanwhile.
          *
-         * @param bool $full Compare all products, instead of only the ones that changed.
+         * @param string $type One of the constants above: which products to compare, and how.
          * @return bool Whether products are going to be imported.
          */
-        public function start($full = false)
+        public function start($type = self::CHANGES)
         {
             if (!$this->isEnabled()) {
                 $this->stop();
@@ -117,8 +122,10 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             }
 
             // First the request, then the check: an import that ends right now sees the request itself
-            if ($full || !$this->getOption('requested')) {
-                $this->setOption('requested', $full ? 'full' : 'changes');
+            $types = array(self::CHANGES, self::ALL, self::START_OVER);
+            // The most thorough one counts
+            if (array_search($type, $types, true) > (int) array_search($this->getOption('requested'), $types, true) || !$this->getOption('requested')) {
+                $this->setOption('requested', $type);
             }
             $state = $this->getOption('state');
             if ($state && $state['updated'] < time() - 2 * self::STEP_TIMEOUT) {
@@ -138,12 +145,12 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         public function restart()
         {
             $this->stop();
-            return $this->start(true);
+            return $this->start(self::ALL);
         }
 
         public function startNightly()
         {
-            $this->start(true);
+            $this->start(self::ALL);
         }
 
         public function stop()
@@ -265,13 +272,14 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             }
 
             $last = $this->getOption('last');
-            $is_full = $requested === 'full' || empty($last['since']);
+            $is_full = $requested !== self::CHANGES || empty($last['since']);
             return array(
                 'run' => uniqid(),
                 'step' => 0,
                 'attempt' => 0,
                 'phase' => 'import',
                 'full' => $is_full,
+                'start_over' => $requested === self::START_OVER,
                 // Where to read on: the products that changed since, after this ID
                 'since' => $is_full ? '' : $last['since'],
                 'after' => 0,
@@ -402,7 +410,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         {
             foreach (array_values($rows) as $i => $row) {
                 try {
-                    $state['changed'] += $this->importProduct((array) $row, $state['full'] ? $state['run'] : '') ? 1 : 0;
+                    $state['changed'] += $this->importProduct((array) $row, $state['full'] ? $state['run'] : '', !empty($state['start_over'])) ? 1 : 0;
                 } catch (\Exception $e) {
                     $this->log('warning', sprintf('could not import product "%s": %s', isset($row['sku']) ? $row['sku'] : '', $e->getMessage()));
                 }
@@ -514,10 +522,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         /**
          * @param array  $row A product of the Dropday API.
          * @param string $run The import that compares all products, or empty.
+         * @param bool   $start_over Compare with the shop itself, instead of with the last import.
          * @return bool Whether a product was added or changed.
          * @throws \Exception When the product can't be saved.
          */
-        protected function importProduct($row, $run)
+        protected function importProduct($row, $run, $start_over = false)
         {
             $sku = isset($row['sku']) ? trim((string) $row['sku']) : '';
             if ($sku === '') {
@@ -549,10 +558,12 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
 
             foreach ($this->getValues($row, $product) as $field => $value) {
                 $hash = md5(wp_json_encode($value));
-                if ((isset($synced[$field]) && $synced[$field] === $hash) || !$this->shouldWrite($field, $product, $is_new, $synced)) {
+                $is_done = isset($synced[$field]) && $synced[$field] === $hash && (!$start_over || $this->hasValue($product, $field, $value));
+                if ($is_done || !$this->shouldWrite($field, $product, $is_new, $synced)) {
                     continue;
                 }
                 $this->setValue($product, $field, $value);
+                $is_changed = true;
                 $synced[$field] = $hash;
             }
 
@@ -673,6 +684,38 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 return true;
             }
             return in_array($field, $this->updates, true);
+        }
+
+        /**
+         * Whether the shop still has the value of the last import: the merchant can have changed it,
+         * or an image could not be downloaded.
+         */
+        protected function hasValue($product, $field, $value)
+        {
+            switch ($field) {
+                case 'stock':
+                    return $product->get_manage_stock('edit') === true && (float) $product->get_stock_quantity('edit') === (float) $value;
+                case 'price':
+                    return $product->get_regular_price('edit') !== '' && (float) $product->get_regular_price('edit') === (float) $value;
+                case 'name':
+                    return $product->get_name('edit') === $value;
+                case 'description':
+                    return $product->get_description('edit') === $value;
+                case 'images':
+                    $image_ids = array($product->get_image_id('edit'));
+                    if ($product->is_type('variation')) {
+                        $value = array_slice($value, 0, 1);
+                    } else {
+                        $image_ids = array_merge($image_ids, $product->get_gallery_image_ids('edit'));
+                    }
+                    $urls = array();
+                    foreach (array_filter($image_ids) as $image_id) {
+                        $urls[] = get_post_meta($image_id, '_dropday_image_url', true);
+                    }
+                    return $urls === $value;
+            }
+            // Not visible in the shop, so nobody changed it
+            return true;
         }
 
         protected function setValue($product, $field, $value)
