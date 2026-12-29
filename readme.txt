@@ -53,16 +53,19 @@ When you save the settings, the plugin adds a webhook to your Dropday account, s
 The section about products in the settings links to the choices in Dropday. Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
 
 * A new product is published in your store once it has a name and a selling price in Dropday. You set selling prices with product rules in Dropday.
+* A selling price of 0 counts as no price.
+* If you leave out stock for new products, a product is added once the supplier has it in stock.
 * A product without a SKU in Dropday is not imported.
-* Only values that changed in Dropday are written, so your own changes stay until Dropday has a new value for that field.
+* Only values that changed in Dropday are written, so your own changes stay until Dropday has a new value for that field. Stock is different, if you keep it up to date: orders lower it, so every night it is set to the stock in Dropday, minus what you sold in the last three days since Dropday got that stock. The supplier may not have processed those orders yet.
 * 'Sync all' in Dropday (Products → Settings) starts over: it adds missing products again and overwrites your own changes, for the fields you keep up to date.
 * When Dropday has no value for a field, your store keeps its own. For example, after you delete a price rule, products keep their last price until another rule sets a new one.
 * Dropday sets the regular price. A sale price you set in your store stays.
 * Prices in Dropday are without VAT. If your store enters prices with VAT, the plugin adds it.
 * A product the supplier removed from the feed gets a stock of 0, if you keep stock up to date.
-* A product that is no longer in Dropday, for example because you switched off its feed, becomes a draft. It is published again when it returns. This only happens to products the plugin added or keeps up to date.
+* A product that is no longer in Dropday, for example because you switched off its feed, becomes a draft. It is published again when it returns. This only happens to products the plugin added or keeps up to date. If you publish it again yourself, it stays published.
+* When Dropday has no products at all, or more than half of them are gone at once, they stay in your store until the next night. If they are still gone then, they become drafts. This protects your store against a mistake. The WooCommerce log says so when it happens.
 * The plugin never deletes products. A product you delete yourself comes back as long as Dropday has it, though not while it is in the trash. Turn it off in Dropday to keep it out of your store.
-* Images are downloaded once. A supplier that changes a picture has to give it a new address.
+* Images are downloaded once. If a download fails, it is tried three more times in the next 31 hours. A supplier that changes a picture has to give it a new address.
 * Custom attributes and purchase prices from Dropday are saved as product meta data, whichever fields you choose, and sent back with the order.
 * A custom attribute with the name of a custom field you already use fills in that field. After you remove the product rule, your own value is back. Values that came from Dropday are removed.
 

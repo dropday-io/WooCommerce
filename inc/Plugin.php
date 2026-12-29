@@ -1013,7 +1013,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
         public function onDeactivate()
         {
             $this->loadSettings();
-            $this->productImport->stop();
+            $this->productImport->deactivate();
             $webhook = $this->getStoredWebhook();
             if ($webhook) {
                 $this->apiRequest('DELETE', 'webhooks/' . (int) $webhook['id']);
