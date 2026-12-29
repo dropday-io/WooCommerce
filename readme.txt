@@ -53,12 +53,17 @@ When you save the settings, the plugin adds a webhook to your Dropday account, s
 Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
 
 * A new product is published in your store once it has a name and a selling price in Dropday. You set selling prices with product rules in Dropday.
+* A product without a SKU in Dropday is not imported.
 * Only values that changed in Dropday are written, so your own changes stay until Dropday has a new value for that field.
+* 'Sync all' in Dropday (Products → Settings) starts over: it adds missing products again and overwrites your own changes, for the fields you keep up to date.
+* When Dropday has no value for a field, your store keeps its own. For example, after you delete a price rule, products keep their last price until another rule sets a new one.
+* Dropday sets the regular price. A sale price you set in your store stays.
 * Prices in Dropday are without VAT. If your store enters prices with VAT, the plugin adds it.
 * A product the supplier removed from the feed gets a stock of 0, if you keep stock up to date.
 * A product that is no longer in Dropday, for example because you switched off its feed, becomes a draft. It is published again when it returns. This only happens to products the plugin added or keeps up to date.
-* The plugin never deletes products.
-* Custom attributes from Dropday are saved as product meta data and sent back with the order.
+* The plugin never deletes products. A product you delete yourself comes back as long as Dropday has it, though not while it is in the trash. Turn it off in Dropday to keep it out of your store.
+* Images are downloaded once. A supplier that changes a picture has to give it a new address.
+* Custom attributes and purchase prices from Dropday are saved as product meta data, whichever fields you choose, and sent back with the order.
 
 == External Services ==
 
@@ -90,6 +95,10 @@ Order data is sent automatically when:
 
 * An order status changes to a paid status in WooCommerce (default)
 * Or, if a status is chosen under 'Send orders on status', an order changes to that status
+
+By default an order can be sent again at the next paid status, for example 'Processing' and then 'Completed'. Dropday refuses the second one, so it does not become a double order, and you see a note on the order. Choose one status to avoid this.
+
+The product price that is sent is the current price in your store. Discounts on the order are not part of it.
 
 The webhook is registered when the settings are saved, when you click 'Install webhook' (or on the first visit to the admin after updating the plugin), and removed when the plugin is deactivated.
 

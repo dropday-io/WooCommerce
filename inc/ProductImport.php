@@ -15,6 +15,18 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
      * a night, and when a part of them can't tell what to do. The hash of every value is stored with
      * the product, so only values that changed in Dropday are written and changes the merchant makes
      * in the shop stay.
+     *
+     * What a merchant notices:
+     * - A product needs a SKU, and a name and a selling price to be added.
+     * - When Dropday has no value (no more price rule, an empty description), the shop keeps its own.
+     *   So deleting a price rule does not change or remove a price in the shop.
+     * - "Sync all" in Dropday compares with the shop itself: it overwrites changes the merchant made,
+     *   for the fields that are kept up to date.
+     * - The price is the regular price. A sale price the merchant set stays.
+     * - A deleted product comes back while Dropday still has it; one in the trash does not.
+     * - The purchase price and custom attributes are saved whichever fields are chosen: orders
+     *   need them.
+     * - An image is downloaded once per address: a new picture at the same address is not noticed.
      */
     class ProductImport
     {
@@ -688,7 +700,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
 
         /**
          * Whether the shop still has the value of the last import: the merchant can have changed it,
-         * or an image could not be downloaded.
+         * or an image could not be downloaded. Only asked by "Sync all".
          */
         protected function hasValue($product, $field, $value)
         {

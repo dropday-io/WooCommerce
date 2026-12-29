@@ -512,6 +512,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             <?php
         }
         
+        /**
+         * Without a chosen status, every change to a paid status sends the order: "processing" and
+         * then "completed" sends it twice. Dropday refuses the second one, so there is no double
+         * order, and the order gets a note about it.
+         */
         public function onOrderStatusChanged($order_id, $old_status, $new_status)
         {
             $send_status = isset($this->settings['sendOrderStatus']) ? $this->settings['sendOrderStatus'] : '';
@@ -584,6 +589,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                         'name' => ''.$item->get_name(),
                         'reference' => ''.$product->get_sku(),
                         'quantity' => (int) $item->get_quantity(),
+                        // The current price of the product, not what the customer paid: no discounts
                         'price' => (float) $product->get_price(),
                         'image_url' => $image_url ? $image_url : '',
                         'brand' => ''.$brand_name,
