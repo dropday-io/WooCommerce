@@ -26,6 +26,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
      * - A deleted product comes back while Dropday still has it; one in the trash does not.
      * - The purchase price and custom attributes are saved whichever fields are chosen: orders
      *   need them.
+     * - A custom attribute with the name of an existing custom field fills in that field. Without the
+     *   product rule, the merchant's own value is back.
      * - An image is downloaded once per address: a new picture at the same address is not noticed.
      */
     class ProductImport
@@ -86,9 +88,6 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             add_action(self::STEP_HOOK, array($this, 'runStep'), 10, 2);
             add_action(self::NIGHTLY_HOOK, array($this, 'startNightly'));
             add_action(self::IMAGES_HOOK, array($this, 'importImages'));
-            add_filter('woocommerce_product_data_tabs', array($this, 'addAttributesTab'));
-            add_action('woocommerce_product_data_panels', array($this, 'showAttributesPanel'));
-            add_action('woocommerce_product_after_variable_attributes', array($this, 'showVariationAttributes'), 10, 3);
         }
 
         /**
@@ -756,74 +755,62 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                     $product->update_meta_data(self::META_PURCHASE_PRICE, $value);
                     break;
                 case 'attributes':
-                    foreach (array_diff(array_filter((array) $product->get_meta(self::META_ATTRIBUTES)), array_keys($value)) as $name) {
-                        $product->delete_meta_data($name);
-                    }
-                    foreach ($value as $name => $text) {
-                        $product->update_meta_data($name, $text);
-                    }
-                    $product->update_meta_data(self::META_ATTRIBUTES, array_keys($value));
+                    $this->setAttributes($product, $value);
                     break;
             }
         }
 
         /**
-         * The custom attributes of Dropday by name, for the merchant only: customers don't see them,
-         * because they can hold internal information.
+         * A custom attribute can use a field the shop already has. What the merchant entered is
+         * recognized because it is not the value Dropday wrote: it is kept, and comes back when the
+         * product rule is gone. Only values of Dropday are removed.
          *
-         * @return array
+         * @param array $attributes The attributes in Dropday, by name.
          */
-        protected function getAttributes($product_id)
+        protected function setAttributes($product, $attributes)
         {
-            $attributes = array();
-            foreach (array_filter((array) get_post_meta($product_id, self::META_ATTRIBUTES, true)) as $name) {
-                $attributes[$name] = (string) get_post_meta($product_id, $name, true);
-            }
-            return $attributes;
-        }
+            $written = self::readAttributes($product->get_meta(self::META_ATTRIBUTES));
 
-        public function addAttributesTab($tabs)
-        {
-            if ($this->getAttributes(get_the_ID())) {
-                $tabs['dropday'] = array(
-                    'label' => 'Dropday',
-                    'target' => 'dropday_product_data',
-                    'class' => array(),
-                    'priority' => 75,
-                );
+            foreach (array_diff_key($written, $attributes) as $name => $attribute) {
+                if ($this->isWritten($product, $name, $attribute)) {
+                    if (isset($attribute['own'])) {
+                        $product->update_meta_data($name, $attribute['own']);
+                    } else {
+                        $product->delete_meta_data($name);
+                    }
+                }
+                unset($written[$name]);
             }
-            return $tabs;
-        }
 
-        public function showAttributesPanel()
-        {
-            $attributes = $this->getAttributes(get_the_ID());
-            if ($attributes) {
-                echo '<div id="dropday_product_data" class="panel woocommerce_options_panel hidden"><div class="options_group">';
-                $this->showAttributes($attributes);
-                echo '</div></div>';
+            foreach ($attributes as $name => $value) {
+                $attribute = isset($written[$name]) ? $written[$name] : array();
+                if ($product->meta_exists($name) && !$this->isWritten($product, $name, $attribute)) {
+                    $attribute['own'] = $product->get_meta($name);
+                }
+                $attribute['value'] = $value;
+                $product->update_meta_data($name, $value);
+                $written[$name] = $attribute;
             }
-        }
 
-        public function showVariationAttributes($loop, $variation_data, $variation)
-        {
-            $attributes = $this->getAttributes($variation->ID);
-            if ($attributes) {
-                echo '<div>';
-                $this->showAttributes($attributes);
-                echo '</div>';
-            }
+            // As text: WordPress removes backslashes from the values in an array
+            $product->update_meta_data(self::META_ATTRIBUTES, $written ? wp_json_encode($written) : '');
         }
 
         /**
-         * Read only: the next import would overwrite a change.
+         * @return array By name: the `value` Dropday wrote, and the merchant's `own` value if there was one.
          */
-        protected function showAttributes($attributes)
+        public static function readAttributes($meta)
         {
-            foreach ($attributes as $name => $value) {
-                printf('<p><strong>%s</strong>: %s</p>', esc_html($name), nl2br(esc_html($value)));
-            }
-            echo '<p>' . esc_html__('Set by product rules in Dropday. Only visible here, not to customers.', 'dropday-for-woocommerce') . '</p>';
+            $attributes = is_string($meta) ? json_decode($meta, true) : null;
+            return is_array($attributes) ? $attributes : array();
+        }
+
+        /**
+         * Whether the field still has the value Dropday wrote.
+         */
+        protected function isWritten($product, $name, $attribute)
+        {
+            return isset($attribute['value']) && $product->meta_exists($name) && $product->get_meta($name) === $attribute['value'];
         }
 
         /**

@@ -609,10 +609,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                         $whitelist = array_filter(array_map('trim', explode(',', $this->settings['metaWhitelist'])));
                     }
                     // Attributes that came from Dropday go back with the order
-                    $imported_attributes = get_post_meta($product_id, ProductImport::META_ATTRIBUTES, true);
-                    if (is_array($imported_attributes)) {
-                        $whitelist = array_unique(array_merge($whitelist, $imported_attributes));
-                    }
+                    $imported_attributes = ProductImport::readAttributes(get_post_meta($product_id, ProductImport::META_ATTRIBUTES, true));
+                    $whitelist = array_unique(array_merge($whitelist, array_keys($imported_attributes)));
                     
                     if (!empty($whitelist)) {
                         $custom_data = array();
