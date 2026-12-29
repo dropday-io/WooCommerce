@@ -1,6 +1,7 @@
 # Directories
 /.cursor
 /.github
+/tests
 /wp-plugins
 
 # Files

@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: WordPress ${{ matrix.wordpress }}, WooCommerce ${{ matrix.woocommerce }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wordpress: '7.2', woocommerce: '11.4.1', php: '8.3', order_tables: 'yes' }
+          - { wordpress: '6.8', woocommerce: '10.3.6', php: '8.1', order_tables: 'no' }
+    env:
+      WORDPRESS: ${{ matrix.wordpress }}
+      WOOCOMMERCE: ${{ matrix.woocommerce }}
+      PHP: ${{ matrix.php }}
+      ORDER_TABLES: ${{ matrix.order_tables }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f tests/docker-compose.yml run --rm --build tests

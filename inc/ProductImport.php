@@ -53,7 +53,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         const MAX_ATTEMPTS = 5;
         const SAVE_PROGRESS_EVERY = 10;
         const HIDE_BATCH = 100;
-        // A product that stops a step this often is skipped, so it can't block the others.
+        // Once it is known which product stops a step, it gets this many attempts before it is skipped.
         const MAX_CRASHES = 2;
         // More products than this, and more than half of them, are not hidden at once: see canHide()
         const MAX_HIDE_AT_ONCE = 10;
@@ -495,7 +495,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                         $this->log('warning', sprintf('could not import product "%s": %s', $sku, $e->getMessage()));
                     }
                 } else {
-                    $this->log('error', sprintf('product "%s" skipped: the import stopped at it %d times, for example because the server ran out of memory.', $sku, self::MAX_CRASHES));
+                    $this->log('error', sprintf('product "%s" skipped: the import keeps stopping at it, for example because the server runs out of memory.', $sku));
                     $this->markAsRead($sku, $run);
                 }
                 $state['trying'] = 0;

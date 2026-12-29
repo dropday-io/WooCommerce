@@ -1,0 +1,29 @@
+# Runs the tests with their own WordPress, WooCommerce and database. See README.md.
+name: dropday-woocommerce-tests
+
+services:
+  tests:
+    build:
+      context: .
+      args:
+        PHP: ${PHP:-8.3}
+        WORDPRESS: ${WORDPRESS:-7.2}
+        WOOCOMMERCE: ${WOOCOMMERCE:-11.4.1}
+    environment:
+      ORDER_TABLES: ${ORDER_TABLES:-yes}
+    volumes:
+      - ..:/wordpress/wp-content/plugins/dropday:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:10.6
+    environment:
+      MYSQL_ROOT_PASSWORD: tests
+      MYSQL_DATABASE: tests
+    tmpfs: /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30

@@ -50,5 +50,18 @@ docker compose down --volumes && export TAG=6.1 && docker compose up
 5. Make sure Dropday is activated in Plugins.
 6. Go to Settings → Dropday Order Sync and enter your API-key and Account ID.
 
+### Tests
 
+The tests run in Docker with their own WordPress, WooCommerce and database, and a mocked Dropday API. Nothing is sent to Dropday.
 
+```
+docker compose -f tests/docker-compose.yml run --rm --build tests
+```
+
+Extra arguments go to PHPUnit, for example `--filter stock`. For other versions, or a shop that still keeps its orders in the posts table:
+
+```
+WORDPRESS=6.8 WOOCOMMERCE=10.3.6 ORDER_TABLES=no docker compose -f tests/docker-compose.yml run --rm --build tests
+```
+
+GitHub runs them for every pull request.
