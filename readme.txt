@@ -43,14 +43,14 @@ Dropday - Automatically synchronizes your WooCommerce orders to the Dropday plat
 Go to Settings → Dropday
 
 1. Enter your API Key and Account ID from your Dropday Dashboard
-2. Optionally choose the order status that sends orders to Dropday under 'Send orders on status' (default: any paid status)
+2. Optionally choose the order status that sends orders to Dropday under 'Send orders on status', in the section about orders (default: any paid status)
 3. Check 'Live mode' when you are ready to process real orders
 
 When you save the settings, the plugin adds a webhook to your Dropday account, so Dropday can send track and trace back to your store. You can see it under Webhooks in your Dropday settings. Use the 'Install webhook' button under 'Track and trace' to install it again, for example after rotating its secret in Dropday.
 
 = Importing products =
 
-Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
+The section about products in the settings links to the choices in Dropday. Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
 
 * A new product is published in your store once it has a name and a selling price in Dropday. You set selling prices with product rules in Dropday.
 * A product without a SKU in Dropday is not imported.

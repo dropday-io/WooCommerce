@@ -151,8 +151,40 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             );
 
             add_settings_section(
-                $this->id.'_section_developers',
-                __( 'API Settings', 'dropday-for-woocommerce' ), array($this, 'dropdaySectionDevelopers'),
+                $this->id.'_section_connection',
+                __( 'Connection', 'dropday-for-woocommerce' ),
+                array($this, 'dropdaySectionIntro'),
+                $this->id
+            );
+
+            add_settings_field(
+                $this->id.'_apiKey',
+                __( 'API Key', 'dropday-for-woocommerce' ),
+                array($this, 'dropdayFieldApiKeyCb'),
+                $this->id,
+                $this->id.'_section_connection',
+                array(
+                    'label_for'         => $this->id.'_apiKey',
+                    'wporg_custom_data' => 'custom',
+                )
+            );
+
+            add_settings_field(
+                $this->id.'_accountId',
+                __( 'Account ID', 'dropday-for-woocommerce' ),
+                array($this, 'dropdayFieldAccountIdCb'),
+                $this->id,
+                $this->id.'_section_connection',
+                array(
+                    'label_for'         => $this->id.'_accountId',
+                    'wporg_custom_data' => 'custom',
+                )
+            );
+
+            add_settings_section(
+                $this->id.'_section_orders',
+                __( 'Orders: from your store to Dropday', 'dropday-for-woocommerce' ),
+                array($this, 'dropdaySectionIntro'),
                 $this->id
             );
 
@@ -161,32 +193,9 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 __( 'Live mode', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldLiveModeCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_live',
-                    'wporg_custom_data' => 'custom',
-                )
-            );
-            add_settings_field(
-                $this->id.'_apiKey',
-                __( 'API Key', 'dropday-for-woocommerce' ),
-                array($this, 'dropdayFieldApiKeyCb'),
-                $this->id,
-                $this->id.'_section_developers',
-                array(
-                    'label_for'         => $this->id.'_apiKey',
-                    'wporg_custom_data' => 'custom',
-                )
-            );
-            
-            add_settings_field(
-                $this->id.'_accountId',
-                __( 'Account ID', 'dropday-for-woocommerce' ),
-                array($this, 'dropdayFieldAccountIdCb'),
-                $this->id,
-                $this->id.'_section_developers',
-                array(
-                    'label_for'         => $this->id.'_accountId',
                     'wporg_custom_data' => 'custom',
                 )
             );
@@ -196,7 +205,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 __( 'Send orders on status', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldSendOrderStatusCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_sendOrderStatus',
                     'wporg_custom_data' => 'custom',
@@ -204,19 +213,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             );
 
             add_settings_field(
-                $this->id.'_importProducts',
-                __( 'Import products', 'dropday-for-woocommerce' ),
-                array($this, 'dropdayFieldImportProductsCb'),
-                $this->id,
-                $this->id.'_section_developers'
-            );
-
-            add_settings_field(
                 $this->id.'_metaWhitelist',
                 __( 'Product Meta Data Whitelist', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldMetaWhitelistCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_metaWhitelist',
                     'wporg_custom_data' => 'custom',
@@ -228,7 +229,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 __( 'Order Meta Data Whitelist', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldOrderMetaWhitelistCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_orderMetaWhitelist',
                     'wporg_custom_data' => 'custom',
@@ -240,7 +241,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 __( 'Purchase Price Meta Data', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldPurchasePriceMetaCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_purchasePriceMeta',
                     'wporg_custom_data' => 'custom',
@@ -252,11 +253,26 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 __( 'Delivery Date Meta Data', 'dropday-for-woocommerce' ),
                 array($this, 'dropdayFieldDeliveryDateMetaCb'),
                 $this->id,
-                $this->id.'_section_developers',
+                $this->id.'_section_orders',
                 array(
                     'label_for'         => $this->id.'_deliveryDateMeta',
                     'wporg_custom_data' => 'custom',
                 )
+            );
+
+            add_settings_section(
+                $this->id.'_section_products',
+                __( 'Products: from Dropday to your store', 'dropday-for-woocommerce' ),
+                array($this, 'dropdaySectionIntro'),
+                $this->id
+            );
+
+            add_settings_field(
+                $this->id.'_importProducts',
+                __( 'Import products', 'dropday-for-woocommerce' ),
+                array($this, 'dropdayFieldImportProductsCb'),
+                $this->id,
+                $this->id.'_section_products'
             );
         }
         
@@ -298,12 +314,19 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             return $new_input;
         }
         
-        public function dropdaySectionDevelopers( $args ) {
-            ?>
-                <p id="<?php echo esc_attr( $args['id'] ); ?>"><?php esc_html_e( 'Please enter your API settings below:', 'dropday-for-woocommerce' ); ?></p>
-            <?php
+        /**
+         * One line under the heading, so it is clear which settings are about orders and which
+         * about products.
+         */
+        public function dropdaySectionIntro( $args ) {
+            $intros = array(
+                $this->id.'_section_connection' => __( 'The API key and account ID from your Dropday dashboard.', 'dropday-for-woocommerce' ),
+                $this->id.'_section_orders' => __( 'When an order is sent to Dropday, and what is sent with it.', 'dropday-for-woocommerce' ),
+                $this->id.'_section_products' => __( 'Which products and fields Dropday adds and updates in your store.', 'dropday-for-woocommerce' ),
+            );
+            printf('<p id="%s">%s</p>', esc_attr($args['id']), esc_html($intros[$args['id']]));
         }
-        
+
         public function dropdayFieldLiveModeCb()
         {
             $id_escaped = esc_attr($this->id);
