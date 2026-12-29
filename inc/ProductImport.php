@@ -564,12 +564,34 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             if ($run !== '') {
                 $product->update_meta_data(self::META_RUN, $run);
             }
-            $product->save();
+            if ($is_new) {
+                $this->saveNew($product);
+            } else {
+                $product->save();
+            }
 
             if ($product->get_meta(self::META_IMAGES)) {
                 as_enqueue_async_action(self::IMAGES_HOOK, array($product->get_id()), 'dropday', false, self::IMAGES_PRIORITY);
             }
             return true;
+        }
+
+        /**
+         * All or nothing: WooCommerce does not find a half saved product by its SKU, so the next
+         * attempt would add it a second time.
+         *
+         * @throws \Throwable When the product can't be saved.
+         */
+        protected function saveNew($product)
+        {
+            wc_transaction_query('start');
+            try {
+                $product->save();
+                wc_transaction_query('commit');
+            } catch (\Throwable $e) {
+                wc_transaction_query('rollback');
+                throw $e;
+            }
         }
 
         /**
