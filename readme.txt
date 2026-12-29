@@ -64,6 +64,7 @@ Products are matched on SKU. In Dropday, under Products → Settings, you choose
 * The plugin never deletes products. A product you delete yourself comes back as long as Dropday has it, though not while it is in the trash. Turn it off in Dropday to keep it out of your store.
 * Images are downloaded once. A supplier that changes a picture has to give it a new address.
 * Custom attributes and purchase prices from Dropday are saved as product meta data, whichever fields you choose, and sent back with the order.
+* You see the custom attributes of a product under Product data → Dropday. Customers do not see them.
 
 == External Services ==
 

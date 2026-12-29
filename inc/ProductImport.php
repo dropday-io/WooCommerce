@@ -86,6 +86,9 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             add_action(self::STEP_HOOK, array($this, 'runStep'), 10, 2);
             add_action(self::NIGHTLY_HOOK, array($this, 'startNightly'));
             add_action(self::IMAGES_HOOK, array($this, 'importImages'));
+            add_filter('woocommerce_product_data_tabs', array($this, 'addAttributesTab'));
+            add_action('woocommerce_product_data_panels', array($this, 'showAttributesPanel'));
+            add_action('woocommerce_product_after_variable_attributes', array($this, 'showVariationAttributes'), 10, 3);
         }
 
         /**
@@ -762,6 +765,65 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                     $product->update_meta_data(self::META_ATTRIBUTES, array_keys($value));
                     break;
             }
+        }
+
+        /**
+         * The custom attributes of Dropday by name, for the merchant only: customers don't see them,
+         * because they can hold internal information.
+         *
+         * @return array
+         */
+        protected function getAttributes($product_id)
+        {
+            $attributes = array();
+            foreach (array_filter((array) get_post_meta($product_id, self::META_ATTRIBUTES, true)) as $name) {
+                $attributes[$name] = (string) get_post_meta($product_id, $name, true);
+            }
+            return $attributes;
+        }
+
+        public function addAttributesTab($tabs)
+        {
+            if ($this->getAttributes(get_the_ID())) {
+                $tabs['dropday'] = array(
+                    'label' => 'Dropday',
+                    'target' => 'dropday_product_data',
+                    'class' => array(),
+                    'priority' => 75,
+                );
+            }
+            return $tabs;
+        }
+
+        public function showAttributesPanel()
+        {
+            $attributes = $this->getAttributes(get_the_ID());
+            if ($attributes) {
+                echo '<div id="dropday_product_data" class="panel woocommerce_options_panel hidden"><div class="options_group">';
+                $this->showAttributes($attributes);
+                echo '</div></div>';
+            }
+        }
+
+        public function showVariationAttributes($loop, $variation_data, $variation)
+        {
+            $attributes = $this->getAttributes($variation->ID);
+            if ($attributes) {
+                echo '<div>';
+                $this->showAttributes($attributes);
+                echo '</div>';
+            }
+        }
+
+        /**
+         * Read only: the next import would overwrite a change.
+         */
+        protected function showAttributes($attributes)
+        {
+            foreach ($attributes as $name => $value) {
+                printf('<p><strong>%s</strong>: %s</p>', esc_html($name), nl2br(esc_html($value)));
+            }
+            echo '<p>' . esc_html__('Set by product rules in Dropday. Only visible here, not to customers.', 'dropday-for-woocommerce') . '</p>';
         }
 
         /**
