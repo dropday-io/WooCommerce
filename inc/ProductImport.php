@@ -788,7 +788,9 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 return (int) $existing[0];
             }
 
+            add_filter('wp_handle_sideload_prefilter', array($this, 'addImageExtension'));
             $upload = wc_rest_upload_image_from_url($url);
+            remove_filter('wp_handle_sideload_prefilter', array($this, 'addImageExtension'));
             if (is_wp_error($upload)) {
                 return $upload;
             }
@@ -797,6 +799,29 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 update_post_meta($image_id, '_dropday_image_url', $url);
             }
             return $image_id;
+        }
+
+        /**
+         * WooCommerce recognizes an image by the extension in its URL. Without one, such as in
+         * /media/123 or image.php?id=123, the downloaded file tells which it is.
+         *
+         * @param array $file Name and temporary path of the download.
+         * @return array
+         */
+        public function addImageExtension($file)
+        {
+            $types = wc_rest_allowed_image_mime_types();
+            $by_name = wp_check_filetype($file['name'], $types);
+            if ($by_name['type']) {
+                return $file;
+            }
+
+            $image = @getimagesize($file['tmp_name']);
+            $extensions = $image ? array_search($image['mime'], $types, true) : false;
+            if ($extensions) {
+                $file['name'] = str_replace('.', '-', $file['name']) . '.' . current(explode('|', $extensions));
+            }
+            return $file;
         }
 
         protected function log($level, $message)
