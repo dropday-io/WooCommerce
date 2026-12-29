@@ -874,14 +874,23 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
         }
 
         /**
+         * @return int|null The ID of the webhook in Dropday.
+         */
+        public function getWebhookId()
+        {
+            $webhook = $this->getStoredWebhook();
+            return $webhook ? (int) $webhook['id'] : null;
+        }
+
+        /**
          * Installs the webhook for sites that have API credentials but no webhook yet,
          * e.g. after updating the plugin or moving the site to another URL.
          */
         public function maybeInstallWebhook()
         {
             $webhook = $this->getStoredWebhook();
-            // A webhook of an older version of the plugin misses the newer events
-            $is_current = $webhook && isset($webhook['events']) && $webhook['events'] === $this->webhook_events;
+            // A webhook of an older version of the plugin can miss newer events, and Dropday wants to know the version
+            $is_current = $webhook && isset($webhook['events'], $webhook['version']) && $webhook['events'] === $this->webhook_events && $webhook['version'] === $this->version;
             if (wp_doing_ajax() || !$this->hasApiCredentials() || $is_current) {
                 return;
             }
@@ -977,8 +986,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 }
 
                 if (!$recreate && $stored && (int) $stored['id'] === (int) $existing['id']) {
-                    $response = $this->apiRequest('PATCH', 'webhooks/' . (int) $existing['id'], array('events' => $this->webhook_events));
-                    return is_wp_error($response) ? $response : array_merge($stored, array('events' => $this->webhook_events));
+                    $response = $this->apiRequest('PATCH', 'webhooks/' . (int) $existing['id'], array('events' => $this->webhook_events, 'client_version' => $this->version));
+                    return is_wp_error($response) ? $response : array_merge($stored, array('events' => $this->webhook_events, 'version' => $this->version));
                 }
 
                 // The secret is only returned on creation, so replace a webhook we don't know the secret of
@@ -993,6 +1002,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 'description' => 'Installed by the Dropday plugin on ' . home_url(),
                 'url' => $url,
                 'events' => $this->webhook_events,
+                'client_version' => $this->version,
             ));
             if (is_wp_error($response)) {
                 return $response;
@@ -1007,6 +1017,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 'url' => $url,
                 'account_id' => (string) $this->settings['accountId'],
                 'events' => $this->webhook_events,
+                'version' => $this->version,
             );
         }
 
@@ -1048,7 +1059,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
 
             if ($payload['event'] === 'products.updated') {
                 $type = empty($payload['data']['full_sync']) ? ProductImport::CHANGES : ProductImport::START_OVER;
-                $message = $this->productImport->start($type) ? 'Product import scheduled.' : 'Product import is off.';
+                $message = $this->productImport->start($type, isset($payload['id']) ? (string) $payload['id'] : '') ? 'Product import scheduled.' : 'Product import is off.';
                 return new \WP_REST_Response(array('message' => $message), 200);
             }
 

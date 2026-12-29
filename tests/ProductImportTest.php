@@ -20,6 +20,9 @@ class ProductImportTest extends WP_UnitTestCase
     private $update = self::FIELDS;
     private $is_down = false;
     private $broken_images = array();
+    private $can_report = true;
+    // What the plugin told Dropday about its imports
+    private $reports = array();
 
     public function set_up()
     {
@@ -365,10 +368,71 @@ class ProductImportTest extends WP_UnitTestCase
         $this->assertNotFalse(as_next_scheduled_action(ProductImport::IMAGES_HOOK));
     }
 
-    /** Runs the import until it ends or waits for the next one. */
-    private function import($type = ProductImport::ALL)
+    public function test_dropday_can_follow_the_import()
     {
-        $this->import->start($type);
+        $this->rows = array($this->row(1, 'CHAIR'), $this->row(2, 'BAD'), $this->row(3, 'TABLE'));
+        $this->import();
+        $this->reports = array();
+        array_pop($this->rows);
+        $this->rows[0]['selling_price'] = 20;
+        $this->rows[1]['selling_price'] = 20;
+        add_action('woocommerce_before_product_object_save', function ($product) {
+            if ($product->get_sku() === 'BAD') {
+                throw new TypeError('Not of this plugin');
+            }
+        });
+
+        $this->import->start(ProductImport::CHANGES, 'event-1');
+        $this->import(ProductImport::START_OVER, 'event-2');
+
+        $first = $this->reports[0];
+        $last = end($this->reports);
+        $this->assertTrue(wp_is_uuid($first['id']));
+        $this->assertCount(1, array_unique(array_column($this->reports, 'id')));
+        $this->assertSame(array('running', 'start_over', array('event-1', 'event-2'), 0), array($first['status'], $first['type'], $first['event_ids'], $first['read']));
+        $this->assertSame(array('completed', 2, 1, 1, 1, null), array($last['status'], $last['read'], $last['changed'], $last['hidden'], $last['failed'], $last['message']));
+
+        $this->import();
+        $this->assertSame(array(), end($this->reports)['event_ids'], 'The next import has events of its own.');
+    }
+
+    public function test_dropday_is_told_why_an_import_failed_or_hid_nothing()
+    {
+        $this->rows = $this->manyRows(15);
+        $this->import();
+
+        $this->is_down = true;
+        $this->import();
+        $this->assertSame('failed', end($this->reports)['status']);
+        $this->assertStringContainsString('Not available', end($this->reports)['message']);
+
+        // Works again at the second attempt.
+        $this->import->start(ProductImport::ALL);
+        $this->runStep();
+        $this->is_down = false;
+        $this->import();
+        $this->assertSame(array('completed', null), array(end($this->reports)['status'], end($this->reports)['message']));
+
+        $this->rows = array();
+        $this->import();
+        $this->assertSame('completed', end($this->reports)['status']);
+        $this->assertStringContainsString('15 products of the shop are not among them', end($this->reports)['message']);
+    }
+
+    public function test_the_import_does_not_need_the_report()
+    {
+        $this->can_report = false;
+        $this->rows = array($this->row(1, 'CHAIR'));
+        $this->import();
+
+        $this->assertNotNull($this->product('CHAIR'));
+        $this->assertFalse($this->option('state'));
+    }
+
+    /** Runs the import until it ends or waits for the next one. */
+    private function import($type = ProductImport::ALL, $event = '')
+    {
+        $this->import->start($type, $event);
         for ($step = 0; $step < 30; $step++) {
             $this->runStep();
             if (!$this->option('state')) {
@@ -461,6 +525,11 @@ class ProductImportTest extends WP_UnitTestCase
             // The smallest PNG
             file_put_contents($args['filename'], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
             return $this->response('', $args['filename']);
+        }
+        if (strpos($url, 'https://dropday.io/api/v1/product-syncs/') === 0 && $this->can_report) {
+            $this->assertSame('PUT', $args['method']);
+            $this->reports[] = array('id' => basename($url)) + json_decode($args['body'], true);
+            return $this->response('{}');
         }
         if (strpos($url, 'https://dropday.io/api/v1/products') !== 0 || $this->is_down) {
             return new WP_Error('http_request_failed', 'Not available: ' . $url);

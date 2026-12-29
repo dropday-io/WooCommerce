@@ -17,6 +17,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
      * in the shop stay. Stock is the exception: orders lower it, so at night it is compared with the
      * shop itself.
      *
+     * Every step tells Dropday how the import goes, so the merchant can follow it there.
+     *
      * What a merchant notices:
      * - A product needs a SKU, and a name and a selling price to be added.
      * - When Dropday has no value (no more price rule, an empty description), the shop keeps its own.
@@ -52,6 +54,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         const STEP_TIMEOUT = 300;
         const MAX_ATTEMPTS = 5;
         const SAVE_PROGRESS_EVERY = 10;
+        const MAX_EVENTS = 100;
         const HIDE_BATCH = 100;
         // Once it is known which product stops a step, it gets this many attempts before it is skipped.
         const MAX_CRASHES = 2;
@@ -139,9 +142,10 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
          * then a new one gets what changed meanwhile.
          *
          * @param string $type One of the constants above: which products to compare, and how.
+         * @param string $event The ID of the webhook event that asks for it, for the report to Dropday.
          * @return bool Whether products are going to be imported.
          */
-        public function start($type = self::CHANGES)
+        public function start($type = self::CHANGES, $event = '')
         {
             if (!$this->isEnabled()) {
                 $this->stop();
@@ -155,6 +159,12 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             }
 
             // First the request, then the check: an import that ends right now sees the request itself
+            if ($event !== '') {
+                $events = $this->getOption('events');
+                $events = is_array($events) ? $events : array();
+                $events[] = $event;
+                $this->setOption('events', array_slice($events, -self::MAX_EVENTS));
+            }
             $this->request($type);
             $state = $this->getOption('state');
             if ($state && $state['updated'] < time() - 2 * self::STEP_TIMEOUT) {
@@ -208,7 +218,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
 
         public function stop()
         {
-            foreach (array('state', 'requested', 'last', 'missing') as $name) {
+            foreach (array('state', 'requested', 'events', 'last', 'missing') as $name) {
                 $this->deleteOption($name);
             }
             if (function_exists('as_unschedule_all_actions')) {
@@ -230,7 +240,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
         }
 
         /**
-         * `state` is the running import, `requested` the next one, `last` is what the shop is up to
+         * `state` is the running import, `requested` the next one, `events` who asked for it, `last` is what the shop is up to
          * date with, and `missing` is since when most products are gone from Dropday. Another process can have changed them since this request began.
          */
         protected function getOption($name)
@@ -277,6 +287,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                     return;
                 }
                 $this->setOption('state', $state);
+                $this->report($state, 'running');
             }
 
             $state['attempt']++;
@@ -306,6 +317,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                     return;
                 }
                 $this->log('warning', sprintf('product import, attempt %d failed: %s', $state['attempt'], $e->getMessage()));
+                $state['error'] = $e->getMessage();
+                $this->saveState($state);
                 as_unschedule_all_actions(self::STEP_HOOK);
                 $this->scheduleStep($state['run'], $state['step'], $state['attempt'] * MINUTE_IN_SECONDS);
                 return;
@@ -325,6 +338,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             $this->saveState($state);
             as_unschedule_all_actions(self::STEP_HOOK);
             $this->scheduleStep($state['run'], $state['step'], max(self::MIN_PAUSE, $pages * self::PAUSE_PER_PAGE));
+            $this->report($state, 'running');
         }
 
         /**
@@ -338,10 +352,15 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 return null;
             }
 
+            // After the request: an event that comes in right now is in this import, and starts the next one
+            $events = $this->getOption('events');
+            $this->deleteOption('events');
+
             $last = $this->getOption('last');
             $is_full = $requested !== self::CHANGES || empty($last['since']);
             return array(
-                'run' => uniqid(),
+                'run' => wp_generate_uuid4(),
+                'events' => is_array($events) ? $events : array(),
                 'step' => 0,
                 'attempt' => 0,
                 'phase' => 'import',
@@ -355,6 +374,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 'sync' => '',
                 'read' => 0,
                 'changed' => 0,
+                'hidden' => 0,
+                'failed' => 0,
+                // What to tell the merchant when it failed, and when it is done
+                'error' => '',
+                'message' => '',
                 // The product that may have stopped the last attempt, and how often
                 'trying' => 0,
                 'crashes' => 0,
@@ -393,6 +417,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                 $this->log('info', sprintf('product import done (%s): %d products read, %d changed', $state['full'] ? 'all products' : 'changes', $state['read'], $state['changed']));
             }
 
+            $this->report($state, $is_complete ? 'completed' : 'failed');
+
             // First the end, then the check: see start()
             $this->deleteOption('state');
             as_unschedule_all_actions(self::STEP_HOOK);
@@ -403,6 +429,31 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             }
             if ($is_requested) {
                 $this->scheduleStep('', 0, self::MIN_PAUSE);
+            }
+        }
+
+        /**
+         * Tells Dropday how the import goes. Not being able to is no reason to stop: the next report
+         * has the same numbers.
+         *
+         * @param string $status running, completed or failed
+         */
+        protected function report($state, $status)
+        {
+            $messages = array('failed' => $state['error'], 'completed' => $state['message']);
+            $response = $this->plugin->apiRequest('PUT', 'product-syncs/' . $state['run'], array(
+                'webhook_id' => $this->plugin->getWebhookId(),
+                'event_ids' => $state['events'],
+                'type' => $state['start_over'] ? self::START_OVER : ($state['full'] ? self::ALL : self::CHANGES),
+                'status' => $status,
+                'read' => $state['read'],
+                'changed' => $state['changed'],
+                'hidden' => $state['hidden'],
+                'failed' => $state['failed'],
+                'message' => empty($messages[$status]) ? null : wp_html_excerpt($messages[$status], 500),
+            ));
+            if (is_wp_error($response)) {
+                $this->log('debug', 'product import: could not tell Dropday how it goes: ' . $response->get_error_message());
             }
         }
 
@@ -492,9 +543,11 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                     try {
                         $state['changed'] += $this->importProduct($row, $run, !empty($state['start_over'])) ? 1 : 0;
                     } catch (\Throwable $e) {
+                        $state['failed']++;
                         $this->log('warning', sprintf('could not import product "%s": %s', $sku, $e->getMessage()));
                     }
                 } else {
+                    $state['failed']++;
                     $this->log('error', sprintf('product "%s" skipped: the import keeps stopping at it, for example because the server runs out of memory.', $sku));
                     $this->markAsRead($sku, $run);
                 }
@@ -599,8 +652,10 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
                             $product->update_meta_data(self::META_HIDDEN, '1');
                             $product->save();
                             $hidden++;
+                            $state['hidden']++;
                         }
                     } catch (\Throwable $e) {
+                        $state['failed']++;
                         $this->log('warning', sprintf('could not hide product %d: %s', $product_id, $e->getMessage()));
                     }
                 }
@@ -650,7 +705,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
          *
          * @return bool
          */
-        protected function canHide($state)
+        protected function canHide(&$state)
         {
             $missing = $this->queryMissing($state, 1)->found_posts;
             $is_most = $missing > self::MAX_HIDE_AT_ONCE && $missing > $this->queryPublished(1)->found_posts / 2;
@@ -667,7 +722,8 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             if (!$since) {
                 $this->setOption('missing', time());
             }
-            $this->log('warning', sprintf('product import: Dropday sent %d products, and %d products of the shop are not among them. They stay on sale for now, and are hidden if they are still missing the next night.', $state['read'], $missing));
+            $state['message'] = sprintf('Dropday sent %d products, and %d products of the shop are not among them. They stay on sale for now, and are hidden if they are still missing the next night.', $state['read'], $missing);
+            $this->log('warning', 'product import: ' . $state['message']);
             return false;
         }
 

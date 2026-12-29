@@ -50,7 +50,7 @@ When you save the settings, the plugin adds a webhook to your Dropday account, s
 
 = Importing products =
 
-The section about products in the settings links to the choices in Dropday. Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
+The section about products in the settings links to the choices in Dropday. Products are matched on SKU. In Dropday, under Products → Settings, you choose which fields a new product gets and which fields to update. You can follow the import there, under Sync. The import runs in the background after you save that choice, after Dropday updates a product feed, and when you change the settings of this plugin. It works in short steps with a pause in between, so a large feed does not slow down your store. It only reads what changed; once a night it compares all products.
 
 * A new product is published in your store once it has a name and a selling price in Dropday. You set selling prices with product rules in Dropday.
 * A selling price of 0 counts as no price.
@@ -91,7 +91,9 @@ When an order is sent to Dropday (see "When data is sent"), the following data i
 * Custom product attributes that were imported from Dropday
 * Order meta fields chosen under "Order Meta Data Whitelist" (none by default)
 
-To receive track and trace and product updates, the plugin registers a webhook in your Dropday account with your store's webhook URL (https://your-store.com/wp-json/dropday/v1/webhook).
+To receive track and trace and product updates, the plugin registers a webhook in your Dropday account with your store's webhook URL (https://your-store.com/wp-json/dropday/v1/webhook) and the version of this plugin.
+
+While it imports products, the plugin tells Dropday how that goes: how many products it checked, changed, hid and could not import, and the error if it failed.
 
 = When data is sent =
 
