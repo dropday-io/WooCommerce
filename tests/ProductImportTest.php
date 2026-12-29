@@ -23,6 +23,8 @@ class ProductImportTest extends WP_UnitTestCase
     private $can_report = true;
     // What the plugin told Dropday about its imports
     private $reports = array();
+    // How often the plugin asked WooCommerce to run the tasks
+    private $queue_runs = 0;
 
     public function set_up()
     {
@@ -419,6 +421,19 @@ class ProductImportTest extends WP_UnitTestCase
         $this->assertStringContainsString('15 products of the shop are not among them', end($this->reports)['message']);
     }
 
+    public function test_an_import_does_not_wait_for_wp_cron()
+    {
+        $this->import->start(ProductImport::CHANGES, 'event-1');
+        $this->assertSame(1, $this->queue_runs);
+
+        // One that is already running continues by itself.
+        $this->is_down = true;
+        $this->runStep();
+        $this->assertNotFalse($this->option('state'));
+        $this->import->start(ProductImport::CHANGES, 'event-2');
+        $this->assertSame(1, $this->queue_runs);
+    }
+
     public function test_the_import_does_not_need_the_report()
     {
         $this->can_report = false;
@@ -525,6 +540,10 @@ class ProductImportTest extends WP_UnitTestCase
             // The smallest PNG
             file_put_contents($args['filename'], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
             return $this->response('', $args['filename']);
+        }
+        if (strpos($url, 'action=as_async_request_queue_runner') !== false) {
+            $this->queue_runs++;
+            return $this->response('');
         }
         if (strpos($url, 'https://dropday.io/api/v1/product-syncs/') === 0 && $this->can_report) {
             $this->assertSame('PUT', $args['method']);

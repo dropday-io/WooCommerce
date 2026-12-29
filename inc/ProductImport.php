@@ -175,8 +175,22 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\ProductImport')):
             }
             if (!$state) {
                 $this->scheduleStep('', 0);
+                $this->runQueueNow();
             }
             return true;
+        }
+
+        /**
+         * WP-Cron runs the tasks once a minute, and only when somebody visits the shop. WooCommerce can
+         * also start them with a request to itself, but only does so in the admin and not for a webhook.
+         * Where that request does not work, WP-Cron still runs them.
+         */
+        protected function runQueueNow()
+        {
+            if (class_exists('ActionScheduler_AsyncRequest_QueueRunner')) {
+                $request = new \ActionScheduler_AsyncRequest_QueueRunner(\ActionScheduler::store());
+                $request->maybe_dispatch();
+            }
         }
 
         /**
