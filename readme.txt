@@ -114,7 +114,7 @@ The plugin gets the products of your Dropday account when they change, and uses 
 
 When a supplier ships its part of an order, Dropday sends the tracking code, the tracking link, the carrier and the products in that shipment to your store. The plugin adds these to the WooCommerce order as a fulfillment, which WooCommerce shows on the order and emails to the customer. When an order is split across suppliers, each shipment gets its own fulfillment.
 
-This uses WooCommerce Order Fulfillments (WooCommerce 10.1 or newer), which the plugin turns on, as WooCommerce has no setting for it yet.
+This uses WooCommerce Order Fulfillments (WooCommerce 10.7 or newer), which the plugin turns on, as WooCommerce has no setting for it yet.
 
 = Service Provider =
 
