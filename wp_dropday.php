@@ -4,7 +4,7 @@
  * Plugin Name: Dropday - Dropship Order Automation
  * Plugin URI: https://get.dropday.io/
  * Description: Order synchronisation with Dropday drop-shipping automation.
- * Version: 2.1.0
+ * Version: 3.0.0
  * Tested up to: 7.1
  * WC requires at least: 3.2
  * WC tested up to: 11.2
@@ -30,6 +30,6 @@ require_once(__DIR__ . '/inc/Plugin.php');
         __FILE__, 
         'DropdayOrder', 
         '',
-        '2.1.0'
+        '3.0.0'
     )
 )->register();
