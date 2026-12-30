@@ -27,6 +27,11 @@ class ShipmentTest extends WP_UnitTestCase
     {
         parent::set_up();
 
+        // The plugin adds no fulfillments either in a WooCommerce version without this class.
+        if (!class_exists(Fulfillment::class)) {
+            $this->markTestSkipped('This WooCommerce version has no fulfillments the plugin can use.');
+        }
+
         update_option('wp_dropday', array('apiKey' => 'test', 'accountId' => '1'));
         update_option('wp_dropday_webhook', array('id' => 1, 'secret' => self::SECRET));
         $this->plugin = new Plugin(dirname(__DIR__) . '/wp_dropday.php', 'DropdayOrder');
