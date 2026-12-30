@@ -1090,7 +1090,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
         }
 
         /**
-         * Add a shipped supplier order to the WooCommerce order as a fulfillment,
+         * Add a shipment of a supplier order to the WooCommerce order as a fulfillment,
          * with its products, tracking code and tracking URL.
          *
          * @param array $data The data of a supplier_order.shipped event.
@@ -1128,6 +1128,9 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             }
 
             $supplier_order_id = isset($data['supplier_order_id']) ? (int) $data['supplier_order_id'] : 0;
+            // Empty when the supplier ships the whole order at once, and in webhooks of an older Dropday
+            $shipment_id = isset($data['shipment_id']) ? (int) $data['shipment_id'] : 0;
+            $shipment_number = isset($data['shipment_number']) ? sanitize_text_field((string) $data['shipment_number']) : '';
             $tracking_code = isset($data['tracking_code']) ? sanitize_text_field((string) $data['tracking_code']) : '';
             $tracking_url = isset($data['tracking_url']) ? esc_url_raw((string) $data['tracking_url'], array('http', 'https')) : '';
 
@@ -1141,7 +1144,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             if (!empty($data['carrier']['code'])) {
                 $tracking = array_merge($tracking, $this->getShipmentProviderMeta($data['carrier']));
             }
-            $fulfillment = $this->getShipmentFulfillment($order, $supplier_order_id);
+            $fulfillment = $this->getShipmentFulfillment($order, $supplier_order_id, $shipment_id);
             $is_new = $fulfillment === null;
             if ($is_new) {
                 $fulfillment = new \Automattic\WooCommerce\Admin\Features\Fulfillments\Fulfillment();
@@ -1150,6 +1153,12 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
                 $fulfillment->set_status('fulfilled');
                 $fulfillment->set_items($items);
                 $fulfillment->update_meta_data('_dropday_supplier_order_id', $supplier_order_id);
+                if ($shipment_id) {
+                    $fulfillment->update_meta_data('_dropday_shipment_id', $shipment_id);
+                }
+                if ($shipment_number !== '') {
+                    $fulfillment->update_meta_data('_dropday_shipment_number', $shipment_number);
+                }
             } else {
                 $changed = false;
                 foreach ($tracking as $key => $value) {
@@ -1198,17 +1207,20 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
         }
 
         /**
-         * Find the fulfillment that was added for a supplier order.
+         * Find the fulfillment that was added for a shipment of a supplier order.
          *
          * @param \WC_Order $order
          * @param int       $supplier_order_id
+         * @param int       $shipment_id 0 when the whole supplier order was shipped at once.
          * @return \Automattic\WooCommerce\Admin\Features\Fulfillments\Fulfillment|null
          */
-        protected function getShipmentFulfillment($order, $supplier_order_id)
+        protected function getShipmentFulfillment($order, $supplier_order_id, $shipment_id)
         {
             $fulfillments = \WC_Data_Store::load('order-fulfillment')->read_fulfillments(\WC_Order::class, (string) $order->get_id());
             foreach ($fulfillments as $fulfillment) {
-                if ((int) $fulfillment->get_meta('_dropday_supplier_order_id') === $supplier_order_id) {
+                if ((int) $fulfillment->get_meta('_dropday_supplier_order_id') === $supplier_order_id
+                    && (int) $fulfillment->get_meta('_dropday_shipment_id') === $shipment_id
+                ) {
                     return $fulfillment;
                 }
             }
