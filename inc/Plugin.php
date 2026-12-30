@@ -1102,7 +1102,7 @@ if (!class_exists('\\Dropday\\WooCommerce\\Order\\Plugin')):
             if (!class_exists(\Automattic\WooCommerce\Admin\Features\Fulfillments\Fulfillment::class)
                 || !\Automattic\WooCommerce\Utilities\FeaturesUtil::feature_is_enabled('fulfillments')
             ) {
-                return 'WooCommerce Fulfillments is not available, it requires WooCommerce 10.1 or newer.';
+                return 'WooCommerce Fulfillments is not available, it requires WooCommerce 10.7 or newer.';
             }
 
             $dropday_order = isset($data['order']) ? (array) $data['order'] : array();
